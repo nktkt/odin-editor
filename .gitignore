@@ -1,0 +1,10 @@
+editor
+editor.exe
+editor.bin
+*.o
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+.DS_Store
