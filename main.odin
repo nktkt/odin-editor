@@ -9,45 +9,52 @@ import rl "vendor:raylib"
 // ============================================================
 // Constants
 // ============================================================
-WINDOW_W  :: 1100
-WINDOW_H  :: 750
+WINDOW_W :: 1100
+WINDOW_H :: 750
 FONT_SIZE :: 20
-PAD_L     :: 60
-PAD_T     :: 10
-STATUS_H  :: 28
+PAD_L :: 60
+PAD_T :: 10
+STATUS_H :: 28
 TAB_WIDTH :: 4
 
-COL_BG       :: rl.Color{30, 30, 40, 255}
-COL_GUTTER   :: rl.Color{40, 40, 55, 255}
-COL_LINENUM  :: rl.Color{110, 110, 135, 255}
-COL_TEXT     :: rl.Color{220, 220, 230, 255}
-COL_CURSOR   :: rl.Color{255, 220, 100, 255}
-COL_SEL      :: rl.Color{80, 100, 160, 180}
-COL_STATUS   :: rl.Color{20, 20, 30, 255}
-COL_PROMPT   :: rl.Color{15, 15, 25, 255}
-COL_INFO     :: rl.Color{200, 200, 220, 255}
-COL_MSG      :: rl.Color{180, 220, 180, 255}
-COL_HELP     :: rl.Color{120, 120, 140, 255}
+COL_BG :: rl.Color{30, 30, 40, 255}
+COL_GUTTER :: rl.Color{40, 40, 55, 255}
+COL_LINENUM :: rl.Color{110, 110, 135, 255}
+COL_TEXT :: rl.Color{220, 220, 230, 255}
+COL_CURSOR :: rl.Color{255, 220, 100, 255}
+COL_SEL :: rl.Color{80, 100, 160, 180}
+COL_STATUS :: rl.Color{20, 20, 30, 255}
+COL_PROMPT :: rl.Color{15, 15, 25, 255}
+COL_INFO :: rl.Color{200, 200, 220, 255}
+COL_MSG :: rl.Color{180, 220, 180, 255}
+COL_HELP :: rl.Color{120, 120, 140, 255}
 COL_PROMPT_T :: rl.Color{255, 255, 180, 255}
 
 // ============================================================
 // Undo/Redo operation
 // ============================================================
-OpKind :: enum { Insert, Delete }
+OpKind :: enum {
+	Insert,
+	Delete,
+}
 
 Op :: struct {
-	kind:              OpKind,
-	pos:               int,    // rune index where the change happened
-	text:              []rune, // heap-owned
-	cursor_before:     int,
-	cursor_after:      int,
-	anchor_before:     int,
+	kind:          OpKind,
+	pos:           int, // rune index where the change happened
+	text:          []rune, // heap-owned
+	cursor_before: int,
+	cursor_after:  int,
+	anchor_before: int,
 }
 
 // ============================================================
 // Editor state
 // ============================================================
-PromptMode :: enum { None, Open, SaveAs }
+PromptMode :: enum {
+	None,
+	Open,
+	SaveAs,
+}
 
 Editor :: struct {
 	buffer:        [dynamic]rune,
@@ -55,25 +62,19 @@ Editor :: struct {
 	anchor:        int, // -1 = no selection
 	preferred_col: int,
 	scroll_line:   int,
-
-	filename: string,
-	dirty:    bool,
-
-	undo: [dynamic]Op,
-	redo: [dynamic]Op,
-
-	font:   rl.Font,
-	char_w: f32,
-	line_h: f32,
-
+	filename:      string,
+	dirty:         bool,
+	undo:          [dynamic]Op,
+	redo:          [dynamic]Op,
+	font:          rl.Font,
+	char_w:        f32,
+	line_h:        f32,
 	prompt_mode:   PromptMode,
 	prompt_text:   [dynamic]rune,
 	prompt_cursor: int,
-
 	message:       string,
 	message_timer: f32,
-
-	mouse_down: bool,
+	mouse_down:    bool,
 }
 
 // ============================================================
@@ -84,15 +85,15 @@ has_selection :: proc(ed: ^Editor) -> bool {
 }
 
 sel_range :: proc(ed: ^Editor) -> (lo, hi: int) {
-	if ed.anchor < ed.cursor { return ed.anchor, ed.cursor }
+	if ed.anchor < ed.cursor {return ed.anchor, ed.cursor}
 	return ed.cursor, ed.anchor
 }
 
-clear_sel :: proc(ed: ^Editor) { ed.anchor = -1 }
+clear_sel :: proc(ed: ^Editor) {ed.anchor = -1}
 
 begin_sel_if_needed :: proc(ed: ^Editor, extend: bool) {
 	if extend && ed.anchor < 0 do ed.anchor = ed.cursor
-	if !extend                 do clear_sel(ed)
+	if !extend do clear_sel(ed)
 }
 
 // ============================================================
@@ -100,7 +101,7 @@ begin_sel_if_needed :: proc(ed: ^Editor, extend: bool) {
 // ============================================================
 set_message :: proc(ed: ^Editor, msg: string) {
 	if ed.message != "" do delete(ed.message)
-	ed.message       = strings.clone(msg)
+	ed.message = strings.clone(msg)
 	ed.message_timer = 3.0
 }
 
@@ -135,7 +136,7 @@ line_end :: proc(ed: ^Editor, line: int) -> int {
 
 pos_to_line_col :: proc(ed: ^Editor, pos: int) -> (line, col: int) {
 	for i := 0; i < pos && i < len(ed.buffer); i += 1 {
-		if ed.buffer[i] == '\n' { line += 1; col = 0 } else { col += 1 }
+		if ed.buffer[i] == '\n' {line += 1; col = 0} else {col += 1}
 	}
 	return
 }
@@ -174,20 +175,23 @@ raw_delete :: proc(ed: ^Editor, lo, hi: int) -> []rune {
 
 delete_selection :: proc(ed: ^Editor) -> bool {
 	if !has_selection(ed) do return false
-	lo, hi         := sel_range(ed)
-	cb             := ed.cursor
-	ab             := ed.anchor
-	removed        := raw_delete(ed, lo, hi)
-	ed.cursor      = lo
+	lo, hi := sel_range(ed)
+	cb := ed.cursor
+	ab := ed.anchor
+	removed := raw_delete(ed, lo, hi)
+	ed.cursor = lo
 	clear_sel(ed)
-	record(ed, Op{
-		kind          = .Delete,
-		pos           = lo,
-		text          = removed,
-		cursor_before = cb,
-		cursor_after  = lo,
-		anchor_before = ab,
-	})
+	record(
+		ed,
+		Op {
+			kind = .Delete,
+			pos = lo,
+			text = removed,
+			cursor_before = cb,
+			cursor_after = lo,
+			anchor_before = ab,
+		},
+	)
 	ed.dirty = true
 	return true
 }
@@ -195,19 +199,22 @@ delete_selection :: proc(ed: ^Editor) -> bool {
 insert_text :: proc(ed: ^Editor, text: []rune) {
 	if len(text) == 0 do return
 	delete_selection(ed)
-	cb   := ed.cursor
+	cb := ed.cursor
 	kept := make([]rune, len(text))
 	copy(kept, text)
 	raw_insert(ed, ed.cursor, text)
 	ed.cursor += len(text)
-	record(ed, Op{
-		kind          = .Insert,
-		pos           = cb,
-		text          = kept,
-		cursor_before = cb,
-		cursor_after  = ed.cursor,
-		anchor_before = -1,
-	})
+	record(
+		ed,
+		Op {
+			kind = .Insert,
+			pos = cb,
+			text = kept,
+			cursor_before = cb,
+			cursor_after = ed.cursor,
+			anchor_before = -1,
+		},
+	)
 	clear_sel(ed)
 	ed.dirty = true
 	update_preferred_col(ed)
@@ -220,35 +227,41 @@ insert_one :: proc(ed: ^Editor, r: rune) {
 
 backspace :: proc(ed: ^Editor) {
 	if delete_selection(ed) do return
-	if ed.cursor == 0       do return
-	cb         := ed.cursor
-	removed    := raw_delete(ed, ed.cursor - 1, ed.cursor)
-	ed.cursor  -= 1
-	record(ed, Op{
-		kind          = .Delete,
-		pos           = ed.cursor,
-		text          = removed,
-		cursor_before = cb,
-		cursor_after  = ed.cursor,
-		anchor_before = -1,
-	})
+	if ed.cursor == 0 do return
+	cb := ed.cursor
+	removed := raw_delete(ed, ed.cursor - 1, ed.cursor)
+	ed.cursor -= 1
+	record(
+		ed,
+		Op {
+			kind = .Delete,
+			pos = ed.cursor,
+			text = removed,
+			cursor_before = cb,
+			cursor_after = ed.cursor,
+			anchor_before = -1,
+		},
+	)
 	ed.dirty = true
 	update_preferred_col(ed)
 }
 
 delete_forward :: proc(ed: ^Editor) {
-	if delete_selection(ed)          do return
-	if ed.cursor >= len(ed.buffer)   do return
-	cb      := ed.cursor
+	if delete_selection(ed) do return
+	if ed.cursor >= len(ed.buffer) do return
+	cb := ed.cursor
 	removed := raw_delete(ed, ed.cursor, ed.cursor + 1)
-	record(ed, Op{
-		kind          = .Delete,
-		pos           = ed.cursor,
-		text          = removed,
-		cursor_before = cb,
-		cursor_after  = ed.cursor,
-		anchor_before = -1,
-	})
+	record(
+		ed,
+		Op {
+			kind = .Delete,
+			pos = ed.cursor,
+			text = removed,
+			cursor_before = cb,
+			cursor_after = ed.cursor,
+			anchor_before = -1,
+		},
+	)
 	ed.dirty = true
 	update_preferred_col(ed)
 }
@@ -260,8 +273,10 @@ do_undo :: proc(ed: ^Editor) {
 	if len(ed.undo) == 0 do return
 	op := pop(&ed.undo)
 	switch op.kind {
-	case .Insert: raw_delete(ed, op.pos, op.pos + len(op.text))
-	case .Delete: raw_insert(ed, op.pos, op.text)
+	case .Insert:
+		raw_delete(ed, op.pos, op.pos + len(op.text))
+	case .Delete:
+		raw_insert(ed, op.pos, op.text)
 	}
 	ed.cursor = op.cursor_before
 	ed.anchor = op.anchor_before
@@ -274,8 +289,10 @@ do_redo :: proc(ed: ^Editor) {
 	if len(ed.redo) == 0 do return
 	op := pop(&ed.redo)
 	switch op.kind {
-	case .Insert: raw_insert(ed, op.pos, op.text)
-	case .Delete: raw_delete(ed, op.pos, op.pos + len(op.text))
+	case .Insert:
+		raw_insert(ed, op.pos, op.text)
+	case .Delete:
+		raw_delete(ed, op.pos, op.pos + len(op.text))
 	}
 	ed.cursor = op.cursor_after
 	ed.anchor = -1
@@ -294,7 +311,7 @@ update_preferred_col :: proc(ed: ^Editor) {
 
 move_left :: proc(ed: ^Editor, extend: bool) {
 	if !extend && has_selection(ed) {
-		lo, _     := sel_range(ed)
+		lo, _ := sel_range(ed)
 		ed.cursor = lo
 		clear_sel(ed)
 	} else {
@@ -306,7 +323,7 @@ move_left :: proc(ed: ^Editor, extend: bool) {
 
 move_right :: proc(ed: ^Editor, extend: bool) {
 	if !extend && has_selection(ed) {
-		_, hi     := sel_range(ed)
+		_, hi := sel_range(ed)
 		ed.cursor = hi
 		clear_sel(ed)
 	} else {
@@ -319,28 +336,28 @@ move_right :: proc(ed: ^Editor, extend: bool) {
 move_up :: proc(ed: ^Editor, extend: bool) {
 	begin_sel_if_needed(ed, extend)
 	line, _ := pos_to_line_col(ed, ed.cursor)
-	if line == 0 { ed.cursor = 0 }
-	else         { ed.cursor = line_col_to_pos(ed, line - 1, ed.preferred_col) }
+	if line == 0 {ed.cursor = 0} else {ed.cursor = line_col_to_pos(ed, line - 1, ed.preferred_col)}
 }
 
 move_down :: proc(ed: ^Editor, extend: bool) {
 	begin_sel_if_needed(ed, extend)
 	line, _ := pos_to_line_col(ed, ed.cursor)
-	total   := line_count(ed)
-	if line >= total - 1 { ed.cursor = len(ed.buffer) }
-	else                 { ed.cursor = line_col_to_pos(ed, line + 1, ed.preferred_col) }
+	total := line_count(ed)
+	if line >=
+	   total -
+		   1 {ed.cursor = len(ed.buffer)} else {ed.cursor = line_col_to_pos(ed, line + 1, ed.preferred_col)}
 }
 
 move_home :: proc(ed: ^Editor, extend: bool) {
 	begin_sel_if_needed(ed, extend)
-	line, _   := pos_to_line_col(ed, ed.cursor)
+	line, _ := pos_to_line_col(ed, ed.cursor)
 	ed.cursor = line_start(ed, line)
 	update_preferred_col(ed)
 }
 
 move_end :: proc(ed: ^Editor, extend: bool) {
 	begin_sel_if_needed(ed, extend)
-	line, _   := pos_to_line_col(ed, ed.cursor)
+	line, _ := pos_to_line_col(ed, ed.cursor)
 	ed.cursor = line_end(ed, line)
 	update_preferred_col(ed)
 }
@@ -361,8 +378,8 @@ move_doc_end :: proc(ed: ^Editor, extend: bool) {
 // File I/O
 // ============================================================
 load_file :: proc(ed: ^Editor, path: string) -> bool {
-	data, ok := os.read_entire_file(path)
-	if !ok {
+	data, err := os.read_entire_file_from_path(path, context.allocator)
+	if err != nil {
 		set_message(ed, fmt.tprintf("Open failed: %s", path))
 		return false
 	}
@@ -372,14 +389,14 @@ load_file :: proc(ed: ^Editor, path: string) -> bool {
 	s := string(data)
 	for r in s do append(&ed.buffer, r)
 
-	ed.cursor        = 0
-	ed.anchor        = -1
-	ed.scroll_line   = 0
+	ed.cursor = 0
+	ed.anchor = -1
+	ed.scroll_line = 0
 	ed.preferred_col = 0
 
 	if ed.filename != "" do delete(ed.filename)
 	ed.filename = strings.clone(path)
-	ed.dirty    = false
+	ed.dirty = false
 
 	for &op in ed.undo do delete(op.text)
 	clear(&ed.undo)
@@ -395,7 +412,7 @@ save_file :: proc(ed: ^Editor, path: string) -> bool {
 	defer strings.builder_destroy(&sb)
 	for r in ed.buffer do strings.write_rune(&sb, r)
 
-	if !os.write_entire_file(path, sb.buf[:]) {
+	if err := os.write_entire_file(path, sb.buf[:]); err != nil {
 		set_message(ed, fmt.tprintf("Save failed: %s", path))
 		return false
 	}
@@ -414,7 +431,7 @@ save_file :: proc(ed: ^Editor, path: string) -> bool {
 copy_sel :: proc(ed: ^Editor) {
 	if !has_selection(ed) do return
 	lo, hi := sel_range(ed)
-	sb     := strings.builder_make(context.temp_allocator)
+	sb := strings.builder_make(context.temp_allocator)
 	for r in ed.buffer[lo:hi] do strings.write_rune(&sb, r)
 	rl.SetClipboardText(strings.clone_to_cstring(strings.to_string(sb), context.temp_allocator))
 }
@@ -428,7 +445,7 @@ cut_sel :: proc(ed: ^Editor) {
 paste :: proc(ed: ^Editor) {
 	cs := rl.GetClipboardText()
 	if cs == nil do return
-	s  := string(cs)
+	s := string(cs)
 	rs := make([dynamic]rune, context.temp_allocator)
 	for r in s do append(&rs, r)
 	insert_text(ed, rs[:])
@@ -447,19 +464,21 @@ start_prompt :: proc(ed: ^Editor, mode: PromptMode) {
 }
 
 cancel_prompt :: proc(ed: ^Editor) {
-	ed.prompt_mode   = .None
+	ed.prompt_mode = .None
 	clear(&ed.prompt_text)
 	ed.prompt_cursor = 0
 }
 
 commit_prompt :: proc(ed: ^Editor) {
-	if len(ed.prompt_text) == 0 { cancel_prompt(ed); return }
+	if len(ed.prompt_text) == 0 {cancel_prompt(ed); return}
 	sb := strings.builder_make(context.temp_allocator)
 	for r in ed.prompt_text do strings.write_rune(&sb, r)
 	path := strings.to_string(sb)
 	switch ed.prompt_mode {
-	case .Open:   load_file(ed, path)
-	case .SaveAs: save_file(ed, path)
+	case .Open:
+		load_file(ed, path)
+	case .SaveAs:
+		save_file(ed, path)
 	case .None:
 	}
 	cancel_prompt(ed)
@@ -474,8 +493,8 @@ handle_prompt_input :: proc(ed: ^Editor) {
 			ed.prompt_cursor += 1
 		}
 	}
-	if rl.IsKeyPressed(.ENTER)  { commit_prompt(ed); return }
-	if rl.IsKeyPressed(.ESCAPE) { cancel_prompt(ed); return }
+	if rl.IsKeyPressed(.ENTER) {commit_prompt(ed); return}
+	if rl.IsKeyPressed(.ESCAPE) {cancel_prompt(ed); return}
 	if key_repeat(.BACKSPACE) && ed.prompt_cursor > 0 {
 		ordered_remove(&ed.prompt_text, ed.prompt_cursor - 1)
 		ed.prompt_cursor -= 1
@@ -483,10 +502,10 @@ handle_prompt_input :: proc(ed: ^Editor) {
 	if key_repeat(.DELETE) && ed.prompt_cursor < len(ed.prompt_text) {
 		ordered_remove(&ed.prompt_text, ed.prompt_cursor)
 	}
-	if key_repeat(.LEFT)  && ed.prompt_cursor > 0                   do ed.prompt_cursor -= 1
+	if key_repeat(.LEFT) && ed.prompt_cursor > 0 do ed.prompt_cursor -= 1
 	if key_repeat(.RIGHT) && ed.prompt_cursor < len(ed.prompt_text) do ed.prompt_cursor += 1
 	if rl.IsKeyPressed(.HOME) do ed.prompt_cursor = 0
-	if rl.IsKeyPressed(.END)  do ed.prompt_cursor = len(ed.prompt_text)
+	if rl.IsKeyPressed(.END) do ed.prompt_cursor = len(ed.prompt_text)
 }
 
 // ============================================================
@@ -502,15 +521,18 @@ handle_input :: proc(ed: ^Editor) {
 		return
 	}
 
-	ctrl  := rl.IsKeyDown(.LEFT_CONTROL) || rl.IsKeyDown(.RIGHT_CONTROL) ||
-	         rl.IsKeyDown(.LEFT_SUPER)   || rl.IsKeyDown(.RIGHT_SUPER)
-	shift := rl.IsKeyDown(.LEFT_SHIFT)   || rl.IsKeyDown(.RIGHT_SHIFT)
+	ctrl :=
+		rl.IsKeyDown(.LEFT_CONTROL) ||
+		rl.IsKeyDown(.RIGHT_CONTROL) ||
+		rl.IsKeyDown(.LEFT_SUPER) ||
+		rl.IsKeyDown(.RIGHT_SUPER)
+	shift := rl.IsKeyDown(.LEFT_SHIFT) || rl.IsKeyDown(.RIGHT_SHIFT)
 
 	// Text input
 	for {
 		ch := rl.GetCharPressed()
 		if ch == 0 do break
-		if ctrl    do continue
+		if ctrl do continue
 		insert_one(ed, rune(ch))
 	}
 
@@ -518,51 +540,51 @@ handle_input :: proc(ed: ^Editor) {
 	if ctrl {
 		if rl.IsKeyPressed(.S) {
 			if shift || ed.filename == "" do start_prompt(ed, .SaveAs)
-			else                          do save_file(ed, ed.filename)
+			else do save_file(ed, ed.filename)
 			return
 		}
-		if rl.IsKeyPressed(.O) { start_prompt(ed, .Open); return }
+		if rl.IsKeyPressed(.O) {start_prompt(ed, .Open); return}
 		if rl.IsKeyPressed(.Z) {
 			if shift do do_redo(ed)
-			else     do do_undo(ed)
+			else do do_undo(ed)
 			ensure_visible(ed); return
 		}
-		if rl.IsKeyPressed(.Y) { do_redo(ed); ensure_visible(ed); return }
+		if rl.IsKeyPressed(.Y) {do_redo(ed); ensure_visible(ed); return}
 		if rl.IsKeyPressed(.A) {
 			ed.anchor = 0
 			ed.cursor = len(ed.buffer)
 			return
 		}
-		if rl.IsKeyPressed(.C) { copy_sel(ed); return }
-		if rl.IsKeyPressed(.X) { cut_sel(ed); ensure_visible(ed); return }
-		if rl.IsKeyPressed(.V) { paste(ed);   ensure_visible(ed); return }
-		if rl.IsKeyPressed(.D) { delete_forward(ed); return }
-		if rl.IsKeyPressed(.HOME) { move_doc_start(ed, shift); ensure_visible(ed); return }
-		if rl.IsKeyPressed(.END)  { move_doc_end(ed, shift);   ensure_visible(ed); return }
+		if rl.IsKeyPressed(.C) {copy_sel(ed); return}
+		if rl.IsKeyPressed(.X) {cut_sel(ed); ensure_visible(ed); return}
+		if rl.IsKeyPressed(.V) {paste(ed); ensure_visible(ed); return}
+		if rl.IsKeyPressed(.D) {delete_forward(ed); return}
+		if rl.IsKeyPressed(.HOME) {move_doc_start(ed, shift); ensure_visible(ed); return}
+		if rl.IsKeyPressed(.END) {move_doc_end(ed, shift); ensure_visible(ed); return}
 	}
 
 	// Editing keys
-	if key_repeat(.ENTER)     do insert_one(ed, '\n')
+	if key_repeat(.ENTER) do insert_one(ed, '\n')
 	if key_repeat(.TAB) {
-		for _ in 0..<TAB_WIDTH do insert_one(ed, ' ')
+		for _ in 0 ..< TAB_WIDTH do insert_one(ed, ' ')
 	}
 	if key_repeat(.BACKSPACE) do backspace(ed)
-	if key_repeat(.DELETE)    do delete_forward(ed)
+	if key_repeat(.DELETE) do delete_forward(ed)
 
 	// Movement
-	if key_repeat(.LEFT)  do move_left (ed, shift)
+	if key_repeat(.LEFT) do move_left(ed, shift)
 	if key_repeat(.RIGHT) do move_right(ed, shift)
-	if key_repeat(.UP)    do move_up   (ed, shift)
-	if key_repeat(.DOWN)  do move_down (ed, shift)
-	if key_repeat(.HOME)  do move_home (ed, shift)
-	if key_repeat(.END)   do move_end  (ed, shift)
+	if key_repeat(.UP) do move_up(ed, shift)
+	if key_repeat(.DOWN) do move_down(ed, shift)
+	if key_repeat(.HOME) do move_home(ed, shift)
+	if key_repeat(.END) do move_end(ed, shift)
 
 	// Mouse
 	mp := rl.GetMousePosition()
-	if rl.IsMouseButtonPressed(.LEFT) && mp.y < f32(rl.GetScreenHeight() - STATUS_H*2) {
-		pos         := mouse_to_pos(ed, mp)
-		ed.cursor    = pos
-		ed.anchor    = pos
+	if rl.IsMouseButtonPressed(.LEFT) && mp.y < f32(rl.GetScreenHeight() - STATUS_H * 2) {
+		pos := mouse_to_pos(ed, mp)
+		ed.cursor = pos
+		ed.anchor = pos
 		ed.mouse_down = true
 		update_preferred_col(ed)
 	}
@@ -587,8 +609,8 @@ handle_input :: proc(ed: ^Editor) {
 
 	// Page up/down
 	vis := visible_lines(ed)
-	if key_repeat(.PAGE_UP)   do for _ in 0..<vis do move_up(ed, shift)
-	if key_repeat(.PAGE_DOWN) do for _ in 0..<vis do move_down(ed, shift)
+	if key_repeat(.PAGE_UP) do for _ in 0 ..< vis do move_up(ed, shift)
+	if key_repeat(.PAGE_DOWN) do for _ in 0 ..< vis do move_down(ed, shift)
 
 	ensure_visible(ed)
 }
@@ -605,7 +627,7 @@ clamp_scroll :: proc(ed: ^Editor) {
 	if ed.scroll_line < 0 do ed.scroll_line = 0
 	max_s := line_count(ed) - 1
 	if ed.scroll_line > max_s do ed.scroll_line = max_s
-	if ed.scroll_line < 0     do ed.scroll_line = 0
+	if ed.scroll_line < 0 do ed.scroll_line = 0
 }
 
 ensure_visible :: proc(ed: ^Editor) {
@@ -622,7 +644,7 @@ mouse_to_pos :: proc(ed: ^Editor, mp: rl.Vector2) -> int {
 	line := ed.scroll_line + int(ry / ed.line_h)
 	total := line_count(ed)
 	if line >= total do line = total - 1
-	if line < 0      do line = 0
+	if line < 0 do line = 0
 
 	rx := mp.x - f32(PAD_L)
 	col := 0
@@ -638,8 +660,8 @@ draw :: proc(ed: ^Editor) {
 	defer rl.EndDrawing()
 	rl.ClearBackground(COL_BG)
 
-	sw  := i32(rl.GetScreenWidth())
-	sh  := i32(rl.GetScreenHeight())
+	sw := i32(rl.GetScreenWidth())
+	sh := i32(rl.GetScreenHeight())
 	vis := visible_lines(ed)
 	tot := line_count(ed)
 
@@ -649,11 +671,11 @@ draw :: proc(ed: ^Editor) {
 	sel_lo, sel_hi := 0, 0
 	if has_selection(ed) do sel_lo, sel_hi = sel_range(ed)
 
-	li  := ed.scroll_line
-	ri  := line_start(ed, li)
-	for row in 0..<vis {
+	li := ed.scroll_line
+	ri := line_start(ed, li)
+	for row in 0 ..< vis {
 		if li >= tot do break
-		y  := f32(PAD_T) + f32(row) * ed.line_h
+		y := f32(PAD_T) + f32(row) * ed.line_h
 		le := line_end(ed, li)
 
 		// Line number
@@ -689,22 +711,36 @@ draw :: proc(ed: ^Editor) {
 		// Cursor
 		if ed.cursor >= ri && ed.cursor <= le {
 			col := ed.cursor - ri
-			cx  := f32(PAD_L) + f32(col) * ed.char_w
+			cx := f32(PAD_L) + f32(col) * ed.char_w
 			rl.DrawRectangleRec({cx, y, 2, ed.line_h}, COL_CURSOR)
 		}
 
 		li += 1
-		ri  = le + 1
+		ri = le + 1
 	}
 
 	// Status bar
-	rl.DrawRectangle(0, sh - STATUS_H*2, sw, STATUS_H, COL_STATUS)
-	name  := ed.filename == "" ? "[No Name]" : ed.filename
-	mark  := ed.dirty ? " *" : ""
+	rl.DrawRectangle(0, sh - STATUS_H * 2, sw, STATUS_H, COL_STATUS)
+	name := ed.filename == "" ? "[No Name]" : ed.filename
+	mark := ed.dirty ? " *" : ""
 	cl, cc := pos_to_line_col(ed, ed.cursor)
-	status := fmt.ctprintf("%s%s  |  Ln %d, Col %d  |  %d lines  |  %d runes",
-		name, mark, cl + 1, cc + 1, tot, len(ed.buffer))
-	rl.DrawTextEx(ed.font, status, {8, f32(sh - STATUS_H*2 + 4)}, f32(FONT_SIZE - 4), 0, COL_INFO)
+	status := fmt.ctprintf(
+		"%s%s  |  Ln %d, Col %d  |  %d lines  |  %d runes",
+		name,
+		mark,
+		cl + 1,
+		cc + 1,
+		tot,
+		len(ed.buffer),
+	)
+	rl.DrawTextEx(
+		ed.font,
+		status,
+		{8, f32(sh - STATUS_H * 2 + 4)},
+		f32(FONT_SIZE - 4),
+		0,
+		COL_INFO,
+	)
 
 	// Prompt / message line
 	rl.DrawRectangle(0, sh - STATUS_H, sw, STATUS_H, COL_PROMPT)
@@ -714,18 +750,31 @@ draw :: proc(ed: ^Editor) {
 		strings.write_string(&sb, label)
 		for r in ed.prompt_text do strings.write_rune(&sb, r)
 		cs := strings.clone_to_cstring(strings.to_string(sb), context.temp_allocator)
-		rl.DrawTextEx(ed.font, cs, {8, f32(sh - STATUS_H + 4)}, f32(FONT_SIZE - 4), 0, COL_PROMPT_T)
+		rl.DrawTextEx(
+			ed.font,
+			cs,
+			{8, f32(sh - STATUS_H + 4)},
+			f32(FONT_SIZE - 4),
+			0,
+			COL_PROMPT_T,
+		)
 		// caret in prompt
-		lc  := strings.clone_to_cstring(label, context.temp_allocator)
-		lw  := rl.MeasureTextEx(ed.font, lc, f32(FONT_SIZE - 4), 0).x
+		lc := strings.clone_to_cstring(label, context.temp_allocator)
+		lw := rl.MeasureTextEx(ed.font, lc, f32(FONT_SIZE - 4), 0).x
 		pcw := rl.MeasureTextEx(ed.font, "M", f32(FONT_SIZE - 4), 0).x
 		pcx := 8 + lw + f32(ed.prompt_cursor) * pcw
 		rl.DrawRectangleRec({pcx, f32(sh - STATUS_H + 4), 2, f32(FONT_SIZE - 4) + 2}, COL_CURSOR)
 	} else if ed.message != "" && ed.message_timer > 0 {
-		rl.DrawTextEx(ed.font, strings.clone_to_cstring(ed.message, context.temp_allocator),
-			{8, f32(sh - STATUS_H + 4)}, f32(FONT_SIZE - 4), 0, COL_MSG)
+		rl.DrawTextEx(
+			ed.font,
+			strings.clone_to_cstring(ed.message, context.temp_allocator),
+			{8, f32(sh - STATUS_H + 4)},
+			f32(FONT_SIZE - 4),
+			0,
+			COL_MSG,
+		)
 	} else {
-		help : cstring = "Ctrl+S save  Ctrl+Shift+S save-as  Ctrl+O open  Ctrl+Z undo  Ctrl+Y redo  Ctrl+A all  Ctrl+C/X/V clip  Ctrl+D del"
+		help: cstring = "Ctrl+S save  Ctrl+Shift+S save-as  Ctrl+O open  Ctrl+Z undo  Ctrl+Y redo  Ctrl+A all  Ctrl+C/X/V clip  Ctrl+D del"
 		rl.DrawTextEx(ed.font, help, {8, f32(sh - STATUS_H + 4)}, f32(FONT_SIZE - 4), 0, COL_HELP)
 	}
 
@@ -735,14 +784,14 @@ draw :: proc(ed: ^Editor) {
 // ============================================================
 // Font setup — tries system monospace, falls back to default
 // ============================================================
-build_codepoints :: proc() -> [dynamic]c.int {
-	cps := make([dynamic]c.int)
-	for r in i32(32)..=i32(126)     do append(&cps, c.int(r)) // ASCII
-	for r in i32(0xA0)..=i32(0xFF)  do append(&cps, c.int(r)) // Latin-1
-	for r in i32(0x3000)..=i32(0x303F) do append(&cps, c.int(r)) // CJK sym
-	for r in i32(0x3040)..=i32(0x309F) do append(&cps, c.int(r)) // Hiragana
-	for r in i32(0x30A0)..=i32(0x30FF) do append(&cps, c.int(r)) // Katakana
-	for r in i32(0xFF00)..=i32(0xFFEF) do append(&cps, c.int(r)) // Halfwidth/Fullwidth
+build_codepoints :: proc() -> [dynamic]rune {
+	cps := make([dynamic]rune)
+	for r in rune(32) ..= rune(126) do append(&cps, r) // ASCII
+	for r in rune(0xA0) ..= rune(0xFF) do append(&cps, r) // Latin-1
+	for r in rune(0x3000) ..= rune(0x303F) do append(&cps, r) // CJK sym
+	for r in rune(0x3040) ..= rune(0x309F) do append(&cps, r) // Hiragana
+	for r in rune(0x30A0) ..= rune(0x30FF) do append(&cps, r) // Katakana
+	for r in rune(0xFF00) ..= rune(0xFFEF) do append(&cps, r) // Halfwidth/Fullwidth
 	return cps
 }
 
@@ -750,7 +799,7 @@ load_font :: proc() -> rl.Font {
 	cps := build_codepoints()
 	defer delete(cps)
 
-	candidates := []cstring{
+	candidates := []cstring {
 		"/System/Library/Fonts/Menlo.ttc",
 		"/System/Library/Fonts/SFNSMono.ttf",
 		"/Library/Fonts/Menlo.ttc",
@@ -777,7 +826,7 @@ main :: proc() {
 
 	ed: Editor
 	ed.anchor = -1
-	ed.font   = load_font()
+	ed.font = load_font()
 	rl.SetTextureFilter(ed.font.texture, .BILINEAR)
 
 	mw := rl.MeasureTextEx(ed.font, "M", f32(FONT_SIZE), 0)
@@ -791,7 +840,7 @@ main :: proc() {
 		for &op in ed.redo do delete(op.text)
 		delete(ed.redo)
 		if ed.filename != "" do delete(ed.filename)
-		if ed.message  != "" do delete(ed.message)
+		if ed.message != "" do delete(ed.message)
 		delete(ed.prompt_text)
 	}
 
